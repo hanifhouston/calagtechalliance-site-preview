@@ -2423,7 +2423,7 @@
 })();
 
 /* Site search (site_builder/search.py, 2026-12-08). Every [data-search-open] button (the top bar's word, the logo row's
-   icon, the home hero's line) and the "/" key open one panel: a <dialog> built here on first use, so the header carries
+   icon) and the "/" key open one panel: a <dialog> built here on first use, so the header carries
    only the buttons. The index (assets/search-index.json: partners, programs, events and open calls, stories and news,
    pages) loads the first time the panel opens. Results appear from two letters, grouped, the group with the best match
    first; a chip narrows to one group, and a group's last line carries the search to its directory (?q=). Every word typed

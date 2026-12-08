@@ -2125,11 +2125,11 @@ a.ig-bar__label:hover{color:var(--cata-teal);text-decoration:underline}
 }
 
 /* ---------- site search (2026-12-08; site_builder/search.py, the last block of site.js) ----------
-   Three ways in, all shown only with the script: the word at the end of the top bar, the icon in the logo row (under
-   1200px, where the top bar is hidden, and on wider screens once the top bar has scrolled away), and the line under the
-   home hero's guided sentence. The panel is a <dialog> the script builds: white, hung from the top like the menus'
-   panels, full height on phones. */
-.utility__search,.nav-search,.gs-alt{display:none}
+   Two ways in, both shown only with the script: the word at the end of the top bar, and the icon in the logo row (under
+   1200px, where the top bar is hidden, and on wider screens once the top bar has scrolled away). A third, a line under
+   the home hero's guided sentence, was removed the same day at the user's request. The panel is a <dialog> the script
+   builds: white, hung from the top like the menus' panels, full height on phones. */
+.utility__search,.nav-search{display:none}
 .utility .container{align-items:center}
 /* The selectors carry their parents so they outrank the Webflow copy's rules for links that stand in for :is(button,[role=button])s
    (a[role=:is(button,[role=button])], export_webflow.py), which would otherwise remove the underlines. */
@@ -2149,11 +2149,6 @@ a.ig-bar__label:hover{color:var(--cata-teal);text-decoration:underline}
 }
 @media(min-width:1201px) and (max-width:1260px){.global-header__inner{gap:16px}.mnav-list{gap:0 22px}.js .nav-search{margin-left:-16px}.js.past-utility .nav-search{width:36px;height:36px}}
 @media(max-width:1200px){.js .nav-search{display:inline-flex;margin-left:auto}.js .nav-search+.nav-cta+.nav-toggle{margin-left:0}}
-.js .gs-alt{display:block;position:relative;z-index:4;margin:18px 0 0;font-size:15px;line-height:1.5;color:rgba(243,243,239,.82)}
-.js .gs-alt .gs-alt__btn{display:inline-flex;align-items:center;gap:8px;margin:0 0 0 6px;padding:0;border:0;background:transparent;font:600 15px/1.5 var(--font-text);color:var(--cata-cream);cursor:pointer;
-  text-decoration:underline;text-decoration-color:var(--cata-lime);text-decoration-thickness:1.5px;text-underline-offset:5px}
-.js .gs-alt .gs-alt__btn:hover{text-decoration-thickness:3px}
-.gs-alt__btn .icon{width:14px;height:14px}
 
 .ss{position:fixed;inset:0 0 auto 0;width:100%;max-width:none;max-height:min(100dvh - 72px,900px);margin:0;padding:0;border:0;border-bottom:3px solid var(--cata-lime);background:#fff;color:var(--cata-navy);overflow:hidden}
 .ss[open]{display:flex;flex-direction:column}
@@ -2216,7 +2211,6 @@ html:has(.ss[open]){overflow:hidden}
   .ss__close{padding:0;width:44px;justify-content:center}.ss__esc{display:none}
   .ss-browse{grid-template-columns:minmax(0,1fr);gap:8px}
   .ss-hit{grid-template-columns:minmax(0,1fr)}.ss-hit__end{grid-column:1;grid-row:auto}
-  .js .gs-alt{font-size:14.5px}.js .gs-alt .gs-alt__btn{margin-left:0;font-size:14.5px}
 }
 
 /* Webflow-only */
