@@ -2099,6 +2099,8 @@
     const org = (dir.orgs || []).find(o => o.id === slug);
     if (!org) return;
     let progs = []; try { progs = progEl ? JSON.parse(progEl.textContent).programs || [] : []; } catch (e) { progs = []; }
+    const logoTile = ppRoot.querySelector('[data-pp-logo]');  // a white logo needs the navy tile (the CMS can't set a class)
+    if (logoTile && org.logo_dark) logoTile.classList.add('pp-head__logo--dark');
     const site = ppRoot.querySelector('[data-pp-site]');
     if (site) { if (org.website) { site.setAttribute('href', org.website); site.innerHTML = esc(org.domain || org.website) + NE; } else site.hidden = true; }
     const badges = ppRoot.querySelector('[data-pp-badges]');
