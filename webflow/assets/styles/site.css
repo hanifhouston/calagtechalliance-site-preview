@@ -2182,6 +2182,7 @@ html:has(.ss[open]){overflow:hidden}
 .ss-group{margin-top:28px}
 .ss-group__title{margin:0 0 8px;font-family:var(--font-mono);font-size:11px;font-weight:500;line-height:1.5;letter-spacing:.14em;text-transform:uppercase;color:var(--cata-ink-3)}
 .ss-list{list-style:none;margin:0;padding:0;border-bottom:1px solid var(--cata-rule)}
+.ss li{margin:0;padding:0}  /* the Webflow site's old tag style gives every list item a margin and a left padding */
 .ss-hit{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:3px 20px;margin-inline:-12px;padding:14px 12px;border-top:1px solid var(--cata-rule);color:var(--cata-navy);text-decoration:none;transition:background-color var(--dur-fast) var(--ease-out)}
 .ss-hit:hover,.ss-hit:focus-visible{background:var(--cata-cream);color:var(--cata-navy)}
 .ss-hit:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--cata-navy)}
