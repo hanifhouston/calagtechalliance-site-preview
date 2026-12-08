@@ -964,7 +964,7 @@
       },
     };
     const records = () => (state.tab === 'programs' ? PROGS : ORGS);
-    const passes = (r, F, q) => TABS[state.tab].keys.every(k => TESTS[state.tab][k](r, F)) && (!q || r.hay.includes(q)) &&
+    const passes = (r, F, q) => TABS[state.tab].keys.every(k => TESTS[state.tab][k](r, F)) && (!q || q.split(/\s+/).every(w => r.hay.includes(w))) &&  /* every word typed, in any order (2026-12-08, as site search matches) */
       (state.tab !== 'programs' || !state.provider || r.providers.some(x => x.slug === state.provider));
     const results = () => {
       const F = filters(), q = query().toLowerCase();
@@ -1720,7 +1720,7 @@
       area: (i, F) => !F.area.length || (i.pillars || []).some(a => F.area.includes(a)),
       when: (i, F) => !F.when.length || (!!i.when && days(i.when) <= Number(F.when[0])),
     };
-    const passes = (i, F) => (!i.when || days(i.when) >= 0) && KEYS.every(k => TESTS[k](i, F)) && (!F.q || i.hay.includes(F.q.toLowerCase()));
+    const passes = (i, F) => (!i.when || days(i.when) >= 0) && KEYS.every(k => TESTS[k](i, F)) && (!F.q || F.q.toLowerCase().split(/\s+/).every(w => i.hay.includes(w)));  // every word typed, in any order (2026-12-08)
     const render = (changed = false) => {
       read();
       const items = D.items.filter(i => passes(i, f));
@@ -2420,6 +2420,258 @@
     }
     if (page) frame.dataset.igPage = page;
   });
+})();
+
+/* Site search (site_builder/search.py, 2026-12-08). Every [data-search-open] button (the top bar's word, the logo row's
+   icon, the home hero's line) and the "/" key open one panel: a <dialog> built here on first use, so the header carries
+   only the buttons. The index (assets/search-index.json: partners, programs, events and open calls, stories and news,
+   pages) loads the first time the panel opens. Results appear from two letters, grouped, the group with the best match
+   first; a chip narrows to one group, and a group's last line carries the search to its directory (?q=). Every word typed
+   has to match (a name counts more than a tag, a tag more than the description, and a word's start far more than its middle; a
+   plural also tries its singular). With no match, names within a letter or two are offered as close matches. Events whose
+   date has passed since the build are dropped. Search terms go to Google Analytics when gtag is on the page. */
+(() => {
+  const openers = [...document.querySelectorAll('[data-search-open]')];
+  if (!openers.length) return;
+  if (!window.HTMLDialogElement) { openers.forEach(b => { b.style.display = 'none'; }); return; }
+  const sheet = document.querySelector('link[rel="stylesheet"][href$="assets/styles/site.css"]');
+  const base = '';
+  const at = path => (path && path.startsWith('/') ? base + path : path);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const svg = d => '<svg class="icon" viewBox="0 0 14 14" aria-hidden="true" focusable="false">' + d + '</svg>';
+  const I = {
+    search: svg('<circle cx="6.1" cy="6.1" r="4.4"/><path d="M9.4 9.4 L 12.5 12.5"/>'), close: svg('<path d="M3.5 3.5 L 10.5 10.5"/><path d="M10.5 3.5 L 3.5 10.5"/>'),
+    out: svg('<path d="M3.5 10.5 L 10.5 3.5"/><path d="M5 3.5 L 10.5 3.5 L 10.5 9"/>'), go: svg('<path d="M2.5 7 L 11.5 7"/><path d="M8 3.5 L 11.5 7 L 8 10.5"/>'),
+  };
+  const SHOWN = 4, MOST = 80;  // hits per group in the All view; the most one group lists
+
+  // --- matching ---
+  const fold = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[‘’']/g, '').replace(/&/g, ' and ');
+  const toks = t => fold(t).split(/[^a-z0-9]+/).filter(Boolean);
+  const STOP = new Set(['a', 'an', 'and', 'the', 'of', 'for', 'in', 'on', 'to', 'at']);
+  const forms = w => {  // the word, then its singular
+    if (w.length > 4 && w.endsWith('ies')) return [w, w.slice(0, -3) + 'y'];
+    if (w.length > 4 && w.endsWith('es')) return [w, w.slice(0, -1), w.slice(0, -2)];
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return [w, w.slice(0, -1)];
+    return [w];
+  };
+  const wordScore = (it, w) => {
+    const short = w.length < 3;  // one or two letters match only the start of a word
+    let s = 0;
+    for (let i = 0; i < it.tt.length; i++) {
+      const x = it.tt[i];
+      if (x === w) s = Math.max(s, i ? 100 : 110); else if (x.startsWith(w)) s = Math.max(s, i ? 80 : 90); else if (!short && x.includes(w)) s = Math.max(s, 26);
+    }
+    if (s) return s;
+    for (const x of it.kk) { if (x === w) return 34; if (x.startsWith(w)) s = Math.max(s, 30); else if (!short && x.includes(w)) s = Math.max(s, 10); }
+    if (s) return s;
+    for (const x of it.dd) { if (x.startsWith(w)) return 12; if (!short && x.includes(w)) s = 5; }
+    return s;
+  };
+  const queryWords = q => { const all = toks(q), kept = all.filter(w => !STOP.has(w)); return kept.length ? kept : all; };
+  const find = q => {
+    const use = queryWords(q), Q = use.join(' ');
+    if (Q.length < 2) return null;
+    const hits = [];
+    for (const it of data.items) {
+      let total = 0;
+      for (const w of use) {
+        let best = 0;
+        forms(w).forEach((f, i) => { best = Math.max(best, wordScore(it, f) * (i ? 0.9 : 1)); });
+        if (!best) { total = 0; break; }
+        total += best;
+      }
+      if (!total) continue;
+      let s = total / use.length;
+      if (it.T === Q) s += 100; else if (it.T.startsWith(Q)) s += 60; else if (use.length > 1 && it.T.includes(Q)) s += 30;
+      hits.push({ it, s });
+    }
+    hits.sort((a, b) => b.s - a.s || a.it.tt.length - b.it.tt.length || a.it.t.localeCompare(b.it.t));
+    return { hits, marks: [...new Set(use.flatMap(forms))].filter(w => w.length > 1) };
+  };
+  const dist = (a, b, max) => {  // edit distance, given up past max
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let low = i;
+      for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); low = Math.min(low, cur[j]); }
+      if (low > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  };
+  const closeMatches = q => {  // nothing matched: names and tags a letter or two away
+    const use = queryWords(q);
+    if (!use.some(w => w.length > 3)) return [];
+    const out = [];
+    for (const it of data.items) {
+      let total = 0, ok = true;
+      for (const w of use) {
+        if (w.length < 4) { if (!wordScore(it, w)) { ok = false; break; } continue; }
+        const max = w.length < 6 ? 1 : 2;
+        let best = max + 1;
+        for (const x of it.tt) best = Math.min(best, dist(w, x, max), x.length > w.length ? dist(w, x.slice(0, w.length), max) : best);
+        if (best > max) for (const x of it.kk) best = Math.min(best, dist(w, x, max) + 0.5);
+        if (best > max) { ok = false; break; }
+        total += best;
+      }
+      if (ok) out.push({ it, s: -total });
+    }
+    return out.sort((a, b) => b.s - a.s || a.it.t.localeCompare(b.it.t)).slice(0, 5);
+  };
+  const mark = (text, ws) => {
+    if (!ws.length) return esc(text);
+    const re = new RegExp('(' + [...ws].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
+    return String(text).split(re).map((part, i) => (i % 2 ? '<mark>' + esc(part) + '</mark>' : esc(part))).join('');
+  };
+
+  // --- the index ---
+  let data = null, loading = null, failed = false;
+  const prep = d => {
+    const now = new Date(), today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    d.items = d.items.filter(it => !it.e || it.e >= today);
+    d.items.forEach(it => { it.tt = toks(it.t); it.T = it.tt.join(' '); it.kk = [...new Set(toks((it.m || '') + ' ' + (it.k || '')))]; it.dd = [...new Set(toks(it.d))]; });
+    d.groups.forEach(g => { g.count = d.items.filter(it => it.g === g.id).length; });
+    d.groups = d.groups.filter(g => g.count);
+    return d;
+  };
+  const load = () => loading || (loading = fetch(at('https://hanifhouston.github.io/calagtechalliance-site-preview/webflow/data/search-index.json')).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => { data = prep(d); failed = false; render(); }).catch(() => { loading = null; failed = true; render(); }));
+
+  // --- the panel ---
+  let dlg, input, chipsEl, outEl, statusEl, group = 'all', downOnBackdrop = false;
+  const track = (name, params) => { try { if (typeof window.gtag === 'function') window.gtag('event', name, params); } catch (_) { /* analytics never breaks search */ } };
+  let trackTimer, tracked = '';
+  const hitHtml = (it, marks, top) => {
+    const ext = it.x === 1;
+    return '<li><a class="ss-hit' + (top ? ' is-top' : '') + '" href="' + esc(at(it.u)) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + ' data-ss-hit="' + esc(it.g) + '">' +
+      '<span class="ss-hit__title">' + mark(it.t, marks) + '</span>' + (it.m ? '<span class="ss-hit__meta">' + esc(it.m) + '</span>' : '') +
+      (it.d ? '<span class="ss-hit__desc">' + mark(it.d, marks) + '</span>' : '') +
+      (ext ? '<span class="ss-hit__end">Organizer’s site ' + I.out + '</span><span class="sr-only"> (opens in a new tab)</span>'
+        : top ? '<span class="ss-hit__end ss-hit__key" aria-hidden="true">Enter ↵</span>' : '') + '</a></li>';
+  };
+  const help = () => {
+    const h = data.help || {}, out = [];
+    if (document.querySelector('[data-gs-bar]')) out.push('<button type="button" class="ss__open" data-ss-guided>Describe what you need instead ' + I.go + '</button>');
+    else if (h.guided) out.push('<a class="ss__open" href="' + esc(at(h.guided)) + '">Describe what you need instead ' + I.go + '</a>');
+    if (h.referral) out.push('<a class="ss__open" href="' + esc(at(h.referral)) + '">Request a referral ' + I.go + '</a>');
+    return out.length ? '<div class="ss-help">' + out.join('') + '</div>' : '';
+  };
+  const say = text => { if (statusEl.textContent !== text) statusEl.textContent = text; };
+  function render() {
+    if (!dlg) return;
+    const q = input.value.trim();
+    if (!data) {
+      chipsEl.innerHTML = '';
+      outEl.innerHTML = failed ? '<p class="ss-note ss-note--lead">Search couldn’t load.</p><p class="ss-note">Check your connection, then close and reopen search.</p>' : '<p class="ss-note">Loading…</p>';
+      return;
+    }
+    const res = find(q);
+    if (!res) {  // nothing typed yet: what search covers, and the ways to browse
+      chipsEl.innerHTML = '';
+      const browse = data.groups.filter(g => g.url).map(g => '<li><a href="' + esc(at(g.url)) + '"><span class="ss-browse__name">' + esc(g.name) + ' ' + I.go + '</span>' +
+        '<span class="ss-browse__n">' + g.count + ' ' + esc(g.count === 1 ? g.one : g.many) + '</span></a></li>').join('');
+      outEl.innerHTML = '<p class="ss-note ss-note--lead">Type a name, a place, or a topic.</p>' + (browse ? '<ul class="ss-browse">' + browse + '</ul>' : '') + help();
+      say('');
+      return;
+    }
+    if (!res.hits.length) {
+      const near = closeMatches(q);
+      chipsEl.innerHTML = '';
+      outEl.innerHTML = '<p class="ss-note ss-note--lead">Nothing matches <strong>“' + esc(q) + '”</strong>.</p>' +
+        (near.length ? '<section class="ss-group"><h2 class="ss-group__title">Close matches</h2><ul class="ss-list">' + near.map((h, i) => hitHtml(h.it, [], !i)).join('') + '</ul></section>'
+          : '<p class="ss-note">Try a shorter word or a different one.</p>') + help();
+      say('No results for ' + q + (near.length ? '. ' + near.length + ' close match' + (near.length === 1 ? '' : 'es') : ''));
+      return;
+    }
+    const by = {};
+    res.hits.forEach(h => (by[h.it.g] = by[h.it.g] || []).push(h));
+    const groups = data.groups.filter(g => by[g.id]).sort((a, b) => by[b.id][0].s - by[a.id][0].s);  // the group with the best match first
+    if (group !== 'all' && !by[group]) group = 'all';
+    const chip = (id, label, n) => '<button type="button" class="ss-chip" data-ss-chip="' + esc(id) + '" aria-pressed="' + (group === id) + '">' + esc(label) + ' <span class="ss-chip__n">' + n + '</span></button>';
+    chipsEl.innerHTML = groups.length > 1 ? chip('all', 'All', res.hits.length) + groups.map(g => chip(g.id, g.label, by[g.id].length)).join('') : '';
+    let first = true;
+    const list = (hits) => '<ul class="ss-list">' + hits.map(h => { const top = first; first = false; return hitHtml(h.it, res.marks, top); }).join('') + '</ul>';
+    outEl.innerHTML = (group === 'all' && groups.length > 1 ? groups : groups.filter(g => g.id === group || groups.length === 1)).map(g => {
+      const hits = by[g.id], whole = group !== 'all' || groups.length === 1;
+      return '<section class="ss-group"><h2 class="ss-group__title">' + esc(g.label) + '</h2>' + list(whole ? hits.slice(0, MOST) : hits.slice(0, SHOWN)) +
+        (!whole && hits.length > SHOWN ? '<button type="button" class="ss__more" data-ss-chip="' + esc(g.id) + '">Show all ' + hits.length + ' ' + esc(g.many) + '</button>' : '') +
+        (whole && g.url ? '<a class="ss__open" href="' + esc(at(g.url) + '?q=' + encodeURIComponent(q)) + '">Open ' + esc(/^(Events)/.test(g.name) ? g.name : 'the ' + g.name) + ' with this search ' + I.go + '</a>' : '') + '</section>';
+    }).join('');
+    say(res.hits.length + (res.hits.length === 1 ? ' result' : ' results') + ' for ' + q);
+  }
+  const close = () => { if (dlg && dlg.open) dlg.close(); };
+  const build = () => {
+    if (dlg) return;
+    dlg = document.createElement('dialog');
+    dlg.className = 'ss';
+    dlg.id = 'cata-search';
+    dlg.setAttribute('aria-label', 'Search the site');
+    dlg.innerHTML = '<div class="ss__top"><form class="container container--narrow ss__form" role="search">' + I.search +
+      '<label class="sr-only" for="ss-input">Search the site</label>' +
+      '<input class="ss__input" id="ss-input" type="search" placeholder="Search by name, place, or topic" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="ss-results">' +
+      '<button type="button" class="ss__close" data-ss-close aria-label="Close search"><span class="ss__esc" aria-hidden="true">Esc</span>' + I.close + '</button></form></div>' +
+      '<div class="ss__body"><div class="container container--narrow ss__inner"><div class="ss__chips" role="group" aria-label="Show results from"></div>' +
+      '<p class="sr-only" role="status" aria-live="polite"></p><div id="ss-results"></div></div></div>';
+    document.body.appendChild(dlg);
+    input = dlg.querySelector('.ss__input'); chipsEl = dlg.querySelector('.ss__chips'); outEl = dlg.querySelector('#ss-results'); statusEl = dlg.querySelector('[role="status"]');
+    input.addEventListener('input', () => {
+      group = 'all';
+      render();
+      dlg.querySelector('.ss__body').scrollTop = 0;
+      clearTimeout(trackTimer);
+      trackTimer = setTimeout(() => {  // once typing has paused: what people look for, and whether the site had it
+        const q = input.value.trim();
+        if (!data || q.length < 3 || q === tracked) return;
+        tracked = q;
+        const r = find(q);
+        track('search', { search_term: q, results: r ? r.hits.length : 0 });
+      }, 1500);
+    });
+    dlg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); outEl.querySelector('.ss-hit')?.click(); });  // Enter: the top result
+    dlg.addEventListener('keydown', e => {  // the arrows walk the field and the results
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const stops = [input, ...outEl.querySelectorAll('a[href], button')], i = stops.indexOf(document.activeElement);
+      const to = i < 0 ? null : stops[i + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (to) { e.preventDefault(); to.focus(); }
+    });
+    dlg.addEventListener('mousedown', e => { downOnBackdrop = e.target === dlg; });
+    dlg.addEventListener('click', e => {
+      if (e.target === dlg) { if (downOnBackdrop) close(); return; }  // the scrim
+      const t = e.target.closest('[data-ss-close], [data-ss-chip], [data-ss-guided], a[href]');
+      if (!t) return;
+      if (t.matches('[data-ss-close]')) close();
+      else if (t.matches('[data-ss-chip]')) { group = t.dataset.ssChip; render(); dlg.querySelector('.ss__body').scrollTop = 0; (chipsEl.querySelector('[aria-pressed="true"]') || input).focus(); }
+      else if (t.matches('[data-ss-guided]')) { close(); const bar = document.querySelector('[data-gs-bar]'); if (bar) { bar.scrollIntoView({ block: 'center' }); bar.click(); } }
+      else {
+        if (t.dataset.ssHit) track('select_content', { content_type: 'search_' + t.dataset.ssHit, item_id: t.querySelector('.ss-hit__title').textContent.slice(0, 100), search_term: input.value.trim() });
+        setTimeout(close, 0);  // a result on this page (a program in the directory already open) would otherwise stay covered
+      }
+    });
+  };
+  const open = () => {
+    build();
+    document.querySelector('[data-mnav-trigger][aria-expanded="true"]')?.click();  // an open menu or drawer closes first
+    document.querySelector('[data-menu-toggle][aria-expanded="true"]')?.click();
+    if (!dlg.open) dlg.showModal();
+    input.focus();
+    input.select();
+    render();
+    load();
+  };
+  document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('[data-search-open]')) { e.preventDefault(); open(); } });
+  openers.forEach(b => b.addEventListener('pointerenter', () => load(), { once: true }));  // the index is on its way before the click
+  document.addEventListener('keydown', e => {  // "/" opens search from anywhere outside a field
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    open();
+  });
+  // The top bar scrolls away and the logo row stays: once it has gone, the row's own search icon shows (site.css, .past-utility).
+  const bar = document.querySelector('.utility');
+  if (bar && 'IntersectionObserver' in window) new IntersectionObserver(([en]) => document.documentElement.classList.toggle('past-utility', !en.isIntersecting)).observe(bar);
 })();
 
 // Webflow copy: the builder turns <button> into links with role=button; Enter and Space activate them like buttons.
