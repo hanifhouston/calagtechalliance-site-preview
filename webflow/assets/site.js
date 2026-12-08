@@ -2200,8 +2200,8 @@
   if (rel) {
     const links = [];
     (me.related || []).forEach(r => { if (r && r.url) links.push({ label: r.label || r.url, url: r.url }); });
-    if (me.follows) { const f = items.find(i => i.slug === me.follows); if (f) links.push({ label: f.type === 'media-advisory' ? 'Media advisory for this release' : 'Press release for this advisory', url: '/newsroom' + f.slug }); }
-    items.forEach(i => { if (i.follows === slug) links.push({ label: i.type === 'media-advisory' ? 'Media advisory for this release' : 'Press release for this advisory', url: '/newsroom' + i.slug }); });
+    if (me.follows) { const f = items.find(i => i.slug === me.follows); if (f) links.push({ label: f.type === 'media-advisory' ? 'Media advisory for this release' : 'Press release for this advisory', url: '/newsroom/' + f.slug }); }
+    items.forEach(i => { if (i.follows === slug) links.push({ label: i.type === 'media-advisory' ? 'Media advisory for this release' : 'Press release for this advisory', url: '/newsroom/' + i.slug }); });
     if (links.length) {
       rel.innerHTML = links.map(l => '<li><a class="text-link" href="' + esc(l.url) + '"' + (/^https?:/.test(l.url) ? ' rel="noopener"' : '') + '>' + esc(l.label) + (/^https?:/.test(l.url) ? ' ' + NE : '') + '</a></li>').join('');
       root.querySelector('[data-nr-related-wrap]').hidden = false;
@@ -2211,7 +2211,7 @@
   if (more) {
     const others = items.filter(i => i.slug !== slug && i.status === 'published').sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 3);
     if (others.length) {
-      more.innerHTML = others.map(i => '<div class="row"><div class="row__date"><time datetime="' + esc(i.date) + '">' + short(i.date) + '</time></div><div><h3><a href="/newsroom' + esc(i.slug) + '">' + esc(i.title) + '</a></h3><div class="row__meta">' + esc(TYPE[i.type] || i.type) + (i.issued_with ? ' · With ' + esc(i.issued_with) : '') + '</div>' + (i.summary ? '<p>' + esc(i.summary) + '</p>' : '') + '</div></div>').join('');
+      more.innerHTML = others.map(i => '<div class="row"><div class="row__date"><time datetime="' + esc(i.date) + '">' + short(i.date) + '</time></div><div><h3><a href="/newsroom/' + esc(i.slug) + '">' + esc(i.title) + '</a></h3><div class="row__meta">' + esc(TYPE[i.type] || i.type) + (i.issued_with ? ' · With ' + esc(i.issued_with) : '') + '</div>' + (i.summary ? '<p>' + esc(i.summary) + '</p>' : '') + '</div></div>').join('');
       root.querySelector('[data-nr-more-wrap]').hidden = false;
     }
   }
@@ -2275,7 +2275,7 @@
   const others = items.filter(i => i.slug !== slug).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 3);
   if (more && others.length) {
     more.innerHTML = others.map(i => '<article class="card">' + (i.image ? '<img class="card__img" src="' + esc(i.image) + '" alt="' + esc(i.alt) + '" loading="lazy">' : '') +
-      '<div class="card__body"><p class="eyebrow">' + esc(i.category) + '</p><h3><a href="/stories' + esc(i.slug) + '">' + esc(i.title) + '</a></h3><p>' + esc(i.summary) + '</p><p class="mono">' + esc(long(i.date)) + (i.region ? ' \u00b7 ' + esc(i.region) : '') + '</p></div></article>').join('');
+      '<div class="card__body"><p class="eyebrow">' + esc(i.category) + '</p><h3><a href="/stories/' + esc(i.slug) + '">' + esc(i.title) + '</a></h3><p>' + esc(i.summary) + '</p><p class="mono">' + esc(long(i.date)) + (i.region ? ' \u00b7 ' + esc(i.region) : '') + '</p></div></article>').join('');
     const wrap = root.querySelector('[data-st-more-wrap]'); if (wrap) wrap.hidden = false;
   }
 })();
